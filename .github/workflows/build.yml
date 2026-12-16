@@ -1,0 +1,49 @@
+name: Build
+
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    name: Compile (unsigned)
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Show Xcode
+        run: xcodebuild -version
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate project
+        run: xcodegen generate
+      - name: Build for iPhone without signing
+        run: |
+          set -o pipefail
+          xcodebuild build \
+            -project Hardlock.xcodeproj \
+            -scheme Hardlock \
+            -configuration Debug \
+            -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | grep -E "error|warning: unre|BUILD|\*\*" || true
+          grep -q "BUILD SUCCEEDED" build.log
+      - name: Surface compiler errors as annotations
+        if: failure()
+        run: |
+          grep -E "^/.*: error:" build.log | sort -u | head -50 | while IFS= read -r line; do
+            f=$(echo "$line" | cut -d: -f1 | sed "s|$GITHUB_WORKSPACE/||")
+            l=$(echo "$line" | cut -d: -f2)
+            m=$(echo "$line" | cut -d: -f5-)
+            echo "::error file=$f,line=$l::$m"
+          done
+          echo "---- last 80 lines ----"; tail -80 build.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: build.log

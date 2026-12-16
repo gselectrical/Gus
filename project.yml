@@ -52,3 +52,12 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gselectrical.hardlock.monitor
         TARGETED_DEVICE_FAMILY: "1"
+schemes:
+  Hardlock:
+    build:
+      targets:
+        Hardlock: all
+    run:
+      config: Debug
+    archive:
+      config: Release
