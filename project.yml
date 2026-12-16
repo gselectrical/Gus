@@ -1,0 +1,54 @@
+name: Hardlock
+options:
+  bundleIdPrefix: com.gselectrical
+  deploymentTarget:
+    iOS: "16.0"
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: ""   # set your Team ID here, or pick the team in Xcode for BOTH targets
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  Hardlock:
+    type: application
+    platform: iOS
+    sources: [App, Shared]
+    info:
+      path: App/Info.plist
+      properties:
+        CFBundleDisplayName: Hardlock
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+    entitlements:
+      path: App/Hardlock.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups: [group.com.gselectrical.hardlock]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gselectrical.hardlock
+        TARGETED_DEVICE_FAMILY: "1"
+    dependencies:
+      - target: HardlockMonitor
+  HardlockMonitor:
+    type: app-extension
+    platform: iOS
+    sources: [Monitor, Shared]
+    info:
+      path: Monitor/Info.plist
+      properties:
+        CFBundleDisplayName: HardlockMonitor
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.deviceactivity.monitor-extension
+          NSExtensionPrincipalClass: $(PRODUCT_MODULE_NAME).DeviceActivityMonitorExtension
+    entitlements:
+      path: Monitor/HardlockMonitor.entitlements
+      properties:
+        com.apple.developer.family-controls: true
+        com.apple.security.application-groups: [group.com.gselectrical.hardlock]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.gselectrical.hardlock.monitor
+        TARGETED_DEVICE_FAMILY: "1"
