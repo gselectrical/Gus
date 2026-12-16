@@ -1,0 +1,6 @@
+// Signing settings shared by the app and its extension.
+//
+// Your Apple Developer Team ID goes in Local.xcconfig, next to this file, as one line:
+//     DEVELOPMENT_TEAM = ABCDE12345
+// Local.xcconfig is not committed. scripts/install-on-iphone.sh writes it for you.
+#include? "Local.xcconfig"

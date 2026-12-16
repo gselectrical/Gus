@@ -3,11 +3,14 @@ options:
   bundleIdPrefix: com.gselectrical
   deploymentTarget:
     iOS: "16.0"
+# Signing.xcconfig pulls in Local.xcconfig (not committed), which holds your Apple Team ID.
+configFiles:
+  Debug: Signing.xcconfig
+  Release: Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "5.0"
     CODE_SIGN_STYLE: Automatic
-    DEVELOPMENT_TEAM: ""   # set your Team ID here, or pick the team in Xcode for BOTH targets
     MARKETING_VERSION: "1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
@@ -52,6 +55,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.gselectrical.hardlock.monitor
         TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
 schemes:
   Hardlock:
     build:

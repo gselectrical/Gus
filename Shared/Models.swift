@@ -2,13 +2,16 @@ import Foundation
 import FamilyControls
 
 enum AppConfig {
-    /// Must match the App Group in both entitlements files (see project.yml).
+    /// Must match the App Group in both entitlements (see project.yml).
     static let appGroup = "group.com.gselectrical.hardlock"
     static let minimumBlockMinutes = 15
+    /// Apple's documented ceiling for individually shielded apps, and for websites.
+    static let maximumTokens = 50
 }
 
 struct BlockSchedule: Codable, Identifiable, Equatable {
     var id = UUID()
+    var createdAt = Date()
     var name: String
     var selection = FamilyActivitySelection()
     /// Calendar weekdays the block STARTS on: 1 = Sunday ... 7 = Saturday.
@@ -48,18 +51,33 @@ struct BlockSchedule: Codable, Identifiable, Equatable {
     }
 }
 
+/// Everything the app and the monitor extension share, kept in the App Group.
 enum ScheduleStore {
-    private static let key = "schedules"
+    private static let schedulesKey = "schedules"
+    private static let authorizedKey = "hasAuthorized"
+    private static let accessLostKey = "accessLostAt"
     private static var defaults: UserDefaults? { UserDefaults(suiteName: AppConfig.appGroup) }
 
     static func load() -> [BlockSchedule] {
-        guard let data = defaults?.data(forKey: key),
+        guard let data = defaults?.data(forKey: schedulesKey),
               let list = try? JSONDecoder().decode([BlockSchedule].self, from: data) else { return [] }
         return list
     }
 
     static func save(_ schedules: [BlockSchedule]) {
         guard let data = try? JSONEncoder().encode(schedules) else { return }
-        defaults?.set(data, forKey: key)
+        defaults?.set(data, forKey: schedulesKey)
+    }
+
+    /// True once Screen Time access has been granted at least once.
+    static var hasAuthorized: Bool {
+        get { defaults?.bool(forKey: authorizedKey) ?? false }
+        set { defaults?.set(newValue, forKey: authorizedKey) }
+    }
+
+    /// Last time Screen Time access was seen switched off. App choices made before then are void.
+    static var accessLostAt: Date? {
+        get { defaults?.object(forKey: accessLostKey) as? Date }
+        set { defaults?.set(newValue, forKey: accessLostKey) }
     }
 }

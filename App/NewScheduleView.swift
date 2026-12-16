@@ -8,8 +8,8 @@ struct NewScheduleView: View {
     @State private var name = ""
     @State private var selection = FamilyActivitySelection()
     @State private var weekdays: Set<Int> = [2, 3, 4, 5, 6]
-    @State private var start = Calendar.current.date(from: DateComponents(hour: 9, minute: 0)) ?? Date()
-    @State private var end = Calendar.current.date(from: DateComponents(hour: 17, minute: 0)) ?? Date()
+    @State private var start = Format.date(hour: 9, minute: 0)
+    @State private var end = Format.date(hour: 17, minute: 0)
     @State private var hardLock = false
     @State private var lockedUntil = Calendar.current.date(byAdding: .day, value: 7, to: Date()) ?? Date()
 
@@ -35,6 +35,12 @@ struct NewScheduleView: View {
 
     private var problem: String? {
         if draft.itemCount == 0 { return "Choose at least one app to block." }
+        if selection.applicationTokens.count > AppConfig.maximumTokens {
+            return "iOS can block at most \(AppConfig.maximumTokens) individually chosen apps. Tick whole categories instead."
+        }
+        if selection.webDomainTokens.count > AppConfig.maximumTokens {
+            return "iOS can block at most \(AppConfig.maximumTokens) individually chosen websites."
+        }
         if weekdays.isEmpty { return "Choose at least one day." }
         if draft.durationMinutes < AppConfig.minimumBlockMinutes {
             return "A block must last at least \(AppConfig.minimumBlockMinutes) minutes."
@@ -43,12 +49,12 @@ struct NewScheduleView: View {
     }
 
     private var confirmText: String {
-        var parts = ["While this block is running you will not be able to stop it, delete it, delete apps, or change the clock."]
+        var parts = ["While this block is running you will not be able to stop it, delete it, or delete any app. The date and time stay automatic for as long as the schedule exists."]
         if draft.isActive(at: Date()) {
             parts.append("It starts IMMEDIATELY and runs until \(Format.time(draft.endMinutes)).")
         }
         if hardLock {
-            parts.append("It cannot be deleted at all until \(lockedUntil.formatted(date: .abbreviated, time: .shortened)).")
+            parts.append("It cannot be deleted at all until \(lockedUntil.formatted(date: .abbreviated, time: .shortened)). Until then you also cannot delete any app on this phone, even between blocks.")
         }
         return parts.joined(separator: " ")
     }
@@ -97,7 +103,7 @@ struct NewScheduleView: View {
                         DatePicker("Locked until", selection: $lockedUntil, in: Date()...)
                     }
                 } footer: {
-                    Text("Without hard lock you can delete the schedule between blocks. With it, the schedule stays until the date you pick, no matter what.")
+                    Text("Without hard lock you can delete the schedule between blocks. With it, the schedule stays until the date you pick, and no app on the phone can be deleted until then.")
                 }
 
                 if let problem {
@@ -132,7 +138,7 @@ struct NewScheduleView: View {
             try model.add(draft)
             dismiss()
         } catch {
-            errorMessage = "iOS refused the schedule (\(error.localizedDescription)). iOS allows about 20 schedule slots in total; a schedule that isn't every day uses one per day."
+            errorMessage = "iOS refused the schedule (\(error.localizedDescription)). iOS allows 19 schedule slots in total; a schedule that isn't every day uses one per day."
         }
     }
 }

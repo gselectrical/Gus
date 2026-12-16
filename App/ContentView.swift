@@ -4,9 +4,12 @@ enum Format {
     /// Monday-first weekday order, as Calendar weekday numbers.
     static let weekdayOrder = [2, 3, 4, 5, 6, 7, 1]
 
+    static func date(hour: Int, minute: Int) -> Date {
+        Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: Date()) ?? Date()
+    }
+
     static func time(_ minutes: Int) -> String {
-        let date = Calendar.current.date(from: DateComponents(hour: minutes / 60, minute: minutes % 60)) ?? Date()
-        return date.formatted(date: .omitted, time: .shortened)
+        date(hour: minutes / 60, minute: minutes % 60).formatted(date: .omitted, time: .shortened)
     }
 
     static func days(_ weekdays: Set<Int>) -> String {
@@ -24,7 +27,7 @@ struct ContentView: View {
     @State private var pendingDelete: BlockSchedule?
 
     var body: some View {
-        if model.authorized {
+        if model.hasAuthorized {
             scheduleList
         } else {
             onboarding
@@ -39,10 +42,16 @@ struct ContentView: View {
                 .multilineTextAlignment(.center)
                 .foregroundStyle(.secondary)
             Button("Allow Screen Time access") {
-                Task { await model.requestAuthorization() }
+                Task { await model.requestAccess() }
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
+            if let error = model.accessError {
+                Text(error)
+                    .font(.footnote)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(.red)
+            }
         }
         .padding(32)
     }
@@ -50,16 +59,37 @@ struct ContentView: View {
     private var scheduleList: some View {
         NavigationStack {
             List {
-                if model.schedules.isEmpty {
-                    Text("No schedules yet. Tap + to add one.").foregroundStyle(.secondary)
-                }
-                ForEach(model.schedules) { schedule in
-                    ScheduleRow(schedule: schedule, now: model.now)
-                        .swipeActions {
-                            if schedule.canDelete(at: model.now) {
-                                Button("Delete", role: .destructive) { pendingDelete = schedule }
-                            }
+                if model.access == .denied {
+                    Section {
+                        Label("Screen Time access is switched off, so nothing is being blocked.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.red)
+                        Button("Turn it back on") {
+                            Task { await model.requestAccess() }
                         }
+                        Text("If that does nothing, switch Hardlock back on in Settings under Screen Time.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                if let error = model.accessError {
+                    Section {
+                        Text(error).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+                Section {
+                    if model.schedules.isEmpty {
+                        Text("No schedules yet. Tap + to add one.").foregroundStyle(.secondary)
+                    }
+                    ForEach(model.schedules) { schedule in
+                        ScheduleRow(schedule: schedule, now: model.now, isVoid: model.isVoid(schedule))
+                            .swipeActions {
+                                if model.canDelete(schedule) {
+                                    Button("Delete", role: .destructive) { pendingDelete = schedule }
+                                }
+                            }
+                    }
                 }
             }
             .navigationTitle("Hardlock")
@@ -84,6 +114,7 @@ struct ContentView: View {
 struct ScheduleRow: View {
     let schedule: BlockSchedule
     let now: Date
+    let isVoid: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -97,7 +128,12 @@ struct ScheduleRow: View {
             Text("\(schedule.itemCount) apps, categories or sites")
                 .font(.caption)
                 .foregroundStyle(.secondary)
-            if let until = schedule.lockedUntil, schedule.isLocked(at: now) {
+            if isVoid {
+                Label("Screen Time access was switched off after this was made, so it no longer blocks anything. Delete it and add it again.",
+                      systemImage: "exclamationmark.triangle.fill")
+                    .font(.caption)
+                    .foregroundStyle(.red)
+            } else if let until = schedule.lockedUntil, schedule.isLocked(at: now) {
                 Label("Can't be deleted until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "lock.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
@@ -107,7 +143,9 @@ struct ScheduleRow: View {
     }
 
     @ViewBuilder private var status: some View {
-        if schedule.isActive(at: now) {
+        if isVoid {
+            Text("Not working").font(.caption.bold()).foregroundStyle(.red)
+        } else if schedule.isActive(at: now) {
             Label("Blocking until \(Format.time(schedule.endMinutes))", systemImage: "lock.fill")
                 .font(.caption.bold())
                 .foregroundStyle(.red)

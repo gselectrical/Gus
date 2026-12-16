@@ -8,19 +8,32 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   compile:
-    name: Compile (unsigned)
-    runs-on: macos-15
-    timeout-minutes: 20
+    name: Compile unsigned (${{ matrix.runner }})
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        # Oldest and newest Xcode on GitHub's hosted Macs, so it builds whatever Xcode a Mac has.
+        runner: [macos-15, macos-26, xcode-27]
     steps:
       - uses: actions/checkout@v4
       - name: Show Xcode
         run: xcodebuild -version
+      - name: Check the Mac install script
+        run: bash -n scripts/install-on-iphone.sh
       - name: Install XcodeGen
-        run: brew install xcodegen
+        run: command -v xcodegen || brew install xcodegen
       - name: Generate project
-        run: xcodegen generate
+        run: |
+          xcodegen generate
+          xcodebuild -list -project Hardlock.xcodeproj
       - name: Build for iPhone without signing
         run: |
           set -o pipefail
@@ -30,20 +43,36 @@ jobs:
             -configuration Debug \
             -destination 'generic/platform=iOS' \
             CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
-            2>&1 | tee build.log | grep -E "error|warning: unre|BUILD|\*\*" || true
-          grep -q "BUILD SUCCEEDED" build.log
+            > build.log 2>&1 || { grep -E "error:|warning:" build.log | sort -u | head -60; tail -30 build.log; exit 1; }
+          grep -E "warning:" build.log | grep -v appintentsmetadataprocessor | sed "s|$GITHUB_WORKSPACE/||" | sort -u | head -40 || true
+          grep "BUILD SUCCEEDED" build.log
+      - name: Archive without signing and check the extension is inside the app
+        run: |
+          set -o pipefail
+          xcodebuild archive \
+            -project Hardlock.xcodeproj \
+            -scheme Hardlock \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/Hardlock.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            > archive.log 2>&1 || { grep -E "error:" archive.log | sort -u | head -60; tail -30 archive.log; exit 1; }
+          ls "$RUNNER_TEMP/Hardlock.xcarchive/Products/Applications"
+          test -d "$RUNNER_TEMP/Hardlock.xcarchive/Products/Applications/Hardlock.app/PlugIns/HardlockMonitor.appex"
+          /usr/libexec/PlistBuddy -c "Print :NSExtension" "$RUNNER_TEMP/Hardlock.xcarchive/Products/Applications/Hardlock.app/PlugIns/HardlockMonitor.appex/Info.plist"
       - name: Surface compiler errors as annotations
         if: failure()
         run: |
-          grep -E "^/.*: error:" build.log | sort -u | head -50 | while IFS= read -r line; do
+          cat build.log archive.log 2>/dev/null | grep -E "^/.*: error:" | sort -u | head -50 | while IFS= read -r line; do
             f=$(echo "$line" | cut -d: -f1 | sed "s|$GITHUB_WORKSPACE/||")
             l=$(echo "$line" | cut -d: -f2)
             m=$(echo "$line" | cut -d: -f5-)
             echo "::error file=$f,line=$l::$m"
           done
-          echo "---- last 80 lines ----"; tail -80 build.log
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: build-log
-          path: build.log
+          name: logs-${{ matrix.runner }}
+          path: |
+            build.log
+            archive.log
+          if-no-files-found: ignore
