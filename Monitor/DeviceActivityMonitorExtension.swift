@@ -1,7 +1,8 @@
 import Foundation
 import DeviceActivity
 
-/// Runs in the background, woken by iOS at each schedule's start and end (and twice a day by the heartbeat).
+/// Runs in the background, woken by iOS at each schedule's start and end, and by the heartbeats whenever
+/// the phone is used in a new half of the day.
 /// This is what enforces the block even if the app is never opened.
 ///
 /// Every callback does the same thing: work out from the saved schedules and the clock what should be

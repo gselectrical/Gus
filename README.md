@@ -25,7 +25,7 @@ An iPhone app that blocks the apps you choose on a schedule, with no unblock but
    ./scripts/install-on-iphone.sh ABCDE12345
    ```
 
-   It generates the Xcode project, builds and signs the app, installs it on the phone, and prints the date this copy runs until. It needs [Homebrew](https://brew.sh) to fetch XcodeGen the first time. Later runs don't need the Team ID.
+   It generates the Xcode project, builds and signs the app, installs it on the phone, and prints the dates this copy stops blocking and stops opening. It needs [Homebrew](https://brew.sh) to fetch XcodeGen the first time. Later runs don't need the Team ID.
 5. Open Hardlock on the phone, tap **Allow Screen Time access**, then **+** to add a schedule.
 
 The script's signing and install steps have not yet been run against a real phone, because that needs your Apple account. If it stops, the same thing can be done by hand: run `xcodegen`, open `Hardlock.xcodeproj`, pick your team under Signing & Capabilities for **both** targets (Hardlock and HardlockMonitor), choose your iPhone at the top, and press Run.
@@ -43,11 +43,15 @@ The script's signing and install steps have not yet been run against a real phon
    - A forgotten Screen Time passcode can be reset with the Apple Account if recovery was set up, so whoever sets it should not use your account for recovery.
 2. *Switching off Developer Mode.* A copy installed from Xcode only runs while Developer Mode is on. With it off, Hardlock can't start new blocks, and a block that is already running stays on (with app deletion still barred) until Developer Mode is turned back on and Hardlock is opened. Check on your phone whether your Screen Time passcode protects that switch. The only real fix is a TestFlight or App Store copy, which needs Apple's approval (see the end of this section).
 
-**If Screen Time access is ever switched off and on again, the old schedules stop working.** iOS cancels the app choices they were made with. Hardlock marks them when iOS tells it, but if the switch was flipped while Hardlock was closed it may not be told. After any such change, delete the schedules, add them again and run a short test block.
+**If Screen Time access is ever switched off and on again, the old schedules stop working.** iOS cancels the app choices they were made with, so they must be deleted and added again. Hardlock can only tell this has happened when it asks for access back and you answer **Don't Allow**; it then marks every earlier schedule as not working and lets you delete them, hard-locked ones included. If access was switched back on in Settings while Hardlock was not on screen, or you answered Continue when it asked, nothing is marked: the schedules look normal but block nothing, and a hard-locked one can't be deleted and keeps its phone-wide ban on deleting apps until its lock date. To clear that, switch access off once more, open Hardlock, answer Don't Allow, then turn it back on with the button and add the schedules again. Run a short test block afterwards.
 
-**Hard lock is phone-wide.** Until the lock date you cannot delete *any* app on the phone. After the date the restriction lifts by itself within about half a day, or straight away when you open Hardlock.
+**Hard lock is phone-wide.** Until the lock date you cannot delete *any* app on the phone. After the date the restriction lifts by itself, normally within half a day of ordinary phone use, or straight away when you open Hardlock.
 
-**This copy lasts about a year.** A copy installed from Xcode stops running roughly a year after the first install, and neither the app nor iOS could then lift a block. So Hardlock stops blocking and releases everything one day before that date, shows the date at the bottom of its schedule list, and won't hard-lock past it. Running the install script again before the date does not extend it; run it after the date to get a new one. The paid membership has to be active to do that.
+**This copy lasts about a year.** A copy installed from Xcode stops opening roughly a year after the first install, and from then nothing could lift a block that was still on. So three days before that, Hardlock stops blocking and lets go of everything, and it won't hard-lock past that point. Both dates are shown at the bottom of the schedule list and printed by the install script.
+
+- The letting go happens the first time the phone is used, or Hardlock is opened, on or after the stop-blocking date. Open Hardlock that day to be sure.
+- Installing again before the copy has stopped opening changes nothing, because Xcode reuses the same expiry date. Run the install script after the date it gives, with the paid membership still active, to get another year. That leaves a few days each year with no blocking.
+- If the date was missed and restrictions are still on after the copy has stopped opening, install again from the Mac and open Hardlock, or switch off Hardlock's Screen Time access in Settings.
 
 **It can get stuck.** Other developers have reported iOS occasionally leaving these restrictions in place after an app is removed, with resetting the phone as the fix. Hardlock has no escape hatch by design, so a bug here or in iOS could leave apps blocked. That is the reason to start small.
 
@@ -58,7 +62,7 @@ The script's signing and install steps have not yet been run against a real phon
 ## Limits
 
 - A block must last at least 15 minutes.
-- iOS allows 19 schedule slots. An every-day schedule uses 1; any other uses 1 per chosen day.
+- iOS allows 18 schedule slots. An every-day schedule uses 1; any other uses 1 per chosen day.
 - At most 50 individually chosen apps and 50 websites across all schedules together. Whole categories don't count towards that.
 - Schedules can't be edited, only created and deleted (when not blocking or locked).
 
@@ -68,9 +72,9 @@ The script's signing and install steps have not yet been run against a real phon
 | --- | --- |
 | `project.yml` | XcodeGen spec. The `.xcodeproj`, Info.plists and entitlements are generated from it and not committed. |
 | `App/` | SwiftUI app: onboarding, schedule list, new-schedule form, registration with DeviceActivity. |
-| `Monitor/` | DeviceActivityMonitor extension that iOS wakes at each start and end, and twice a day by a heartbeat. |
+| `Monitor/` | DeviceActivityMonitor extension that iOS wakes at each start and end, and through two heartbeat activities whenever the phone is used in a new half of the day. |
 | `Shared/` | Schedule model, App Group storage, build-expiry check, and `Shielding.reconcile`, which works out from the saved schedules and the clock what should be blocked and applies it. Both targets call it, so a late or repeated callback can't lift a block or leave one stuck. |
-| `Tests/main.swift` | Stand-alone checks of the schedule arithmetic, run in CI. |
+| `Tests/main.swift` | Stand-alone checks of the schedule arithmetic and of reading the copy's expiry date, run in CI. |
 | `Signing.xcconfig` | Includes `Local.xcconfig` (not committed), which holds `DEVELOPMENT_TEAM`. |
 | `.github/workflows/build.yml` | Tests, builds and archives unsigned on GitHub's hosted Macs. |
 

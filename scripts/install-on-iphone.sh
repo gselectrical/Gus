@@ -101,9 +101,22 @@ xcrun devicectl device install app --device "$DEVICE" "$APP" \
 expiry() { security cms -D -i "$1" 2>/dev/null | plutil -extract ExpirationDate raw -o - - 2>/dev/null || true; }
 APP_EXPIRY=$(expiry "$APP/embedded.mobileprovision")
 EXT_EXPIRY=$(expiry "$APP/PlugIns/HardlockMonitor.appex/embedded.mobileprovision")
-say "Done. Open Hardlock on the iPhone."
-if [ -n "$APP_EXPIRY$EXT_EXPIRY" ]; then
-  echo "This copy runs until: ${APP_EXPIRY:-unknown} (app), ${EXT_EXPIRY:-unknown} (background part)."
-  echo "Hardlock stops blocking a day before the earlier date and shows that date in the app."
-  echo "Running this script again only gives a later date once the current one has passed."
+epoch() { date -j -u -f "%Y-%m-%dT%H:%M:%SZ" "$1" +%s 2>/dev/null || true; }
+A=$(epoch "$APP_EXPIRY"); E=$(epoch "$EXT_EXPIRY")
+EARLIEST=""; LATEST=""
+for T in $A $E; do
+  if [ -z "$EARLIEST" ] || [ "$T" -lt "$EARLIEST" ]; then EARLIEST=$T; fi
+  if [ -z "$LATEST" ] || [ "$T" -gt "$LATEST" ]; then LATEST=$T; fi
+done
+MARGIN=$((3 * 24 * 60 * 60))   # keep in step with BuildExpiry.retireMargin
+
+if [ -n "$EARLIEST" ] && [ "$(date +%s)" -ge $((EARLIEST - MARGIN)) ]; then
+  say "Installed, but this copy is already at the end of its life and will not block anything."
+  echo "Run this script again after $(date -r "$LATEST") to get a copy that lasts another year."
+else
+  say "Done. Open Hardlock on the iPhone."
+  if [ -n "$EARLIEST" ]; then
+    echo "This copy stops blocking on $(date -r $((EARLIEST - MARGIN))) and stops opening on $(date -r "$EARLIEST")."
+    echo "Running this script again only gives a later date after $(date -r "$LATEST")."
+  fi
 fi

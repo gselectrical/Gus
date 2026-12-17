@@ -1,5 +1,5 @@
-// Stand-alone checks for ScheduleMath. Run in CI with:
-//   swiftc -o mathtest Shared/ScheduleMath.swift Tests/main.swift && ./mathtest
+// Stand-alone checks for the parts that don't need an iPhone. Run in CI with:
+//   swiftc -o checks Shared/ScheduleMath.swift Shared/BuildExpiry.swift Tests/main.swift && ./checks
 import Foundation
 
 var calendar = Calendar(identifier: .gregorian)
@@ -65,8 +65,28 @@ expect(ScheduleMath.durationMinutes(start: ten, end: seven) == 540, true, "22:00
 expect(ScheduleMath.durationMinutes(start: nine, end: nine) == 0, true, "same start and end is zero")
 expect(ScheduleMath.durationMinutes(start: nine, end: nine + 14) < 15, true, "14 minutes is under the minimum")
 
+// Reading the expiry date out of a provisioning profile: a signed binary wrapper around a property list.
+func writeProfile(_ plist: String) -> URL {
+    var data = Data([0x30, 0x82, 0x1f, 0x4a, 0x06, 0x09, 0x2a, 0x86, 0x48, 0x00, 0xff, 0xfe])
+    data.append(Data(plist.utf8))
+    data.append(Data([0xa0, 0x82, 0x0d, 0x00, 0x30, 0x82, 0x03, 0xff, 0x00]))
+    let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".mobileprovision")
+    try! data.write(to: url)
+    return url
+}
+let header = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<!DOCTYPE plist PUBLIC \"-//Apple//DTD PLIST 1.0//EN\" \"http://www.apple.com/DTDs/PropertyList-1.0.dtd\">\n<plist version=\"1.0\">\n<dict>\n"
+let goodProfile = writeProfile(header + "<key>AppIDName</key><string>Example</string>\n<key>CreationDate</key><date>2026-12-17T00:41:00Z</date>\n<key>ExpirationDate</key><date>2027-12-17T00:41:00Z</date>\n<key>TimeToLive</key><integer>365</integer>\n</dict>\n</plist>\n")
+let wantExpiry = Date(timeIntervalSince1970: 1_829_004_060)
+expect(BuildExpiry.expiry(of: goodProfile) == wantExpiry, true, "expiry read from a profile (got \(String(describing: BuildExpiry.expiry(of: goodProfile))))")
+let noDate = writeProfile(header + "<key>AppIDName</key><string>Example</string>\n</dict>\n</plist>\n")
+expect(BuildExpiry.expiry(of: noDate) == nil, true, "profile without an expiry gives nothing")
+let garbage = writeProfile("not a property list at all")
+expect(BuildExpiry.expiry(of: garbage) == nil, true, "unreadable profile gives nothing")
+expect(BuildExpiry.expiry(of: URL(fileURLWithPath: "/nonexistent/embedded.mobileprovision")) == nil, true, "missing profile gives nothing")
+expect(BuildExpiry.retireMargin == 3 * 24 * 60 * 60, true, "retire margin matches the install script's MARGIN")
+
 if failures > 0 {
-    print("\(failures) schedule check(s) failed")
+    print("\(failures) check(s) failed")
     exit(1)
 }
-print("All schedule checks passed")
+print("All checks passed")

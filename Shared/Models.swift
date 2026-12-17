@@ -7,10 +7,10 @@ enum AppConfig {
     static let minimumBlockMinutes = 15
     /// Apple: "Your app can shield up to 50 application tokens at once". That is across every schedule together.
     static let maximumTokens = 50
-    /// iOS monitors at most 20 activities per app. One of them is Hardlock's own heartbeat.
+    /// iOS monitors at most 20 activities per app. Two of them are Hardlock's own heartbeats.
     static let maximumActivities = 20
     /// Each schedule keeps its shield in one of a fixed pool of settings stores, so none is ever left behind.
-    static let storeSlots = 19
+    static let storeSlots = 18
 }
 
 struct BlockSchedule: Codable, Identifiable, Equatable {

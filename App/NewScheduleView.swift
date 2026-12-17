@@ -105,7 +105,7 @@ struct NewScheduleView: View {
                             DatePicker("Locked until", selection: $lockedUntil, in: lockRange)
                         }
                     } else {
-                        Text("Hard lock isn't available because this copy of Hardlock is about to expire. Install it again from the Mac first.")
+                        Text("Hard lock isn't available because this copy of Hardlock is about to expire.")
                             .foregroundStyle(.secondary)
                     }
                 } footer: {

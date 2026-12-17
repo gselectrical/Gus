@@ -43,7 +43,9 @@ final class AppModel: ObservableObject {
     /// Run at launch and whenever the app comes back from the background, since access can be
     /// switched off in Settings while the app isn't looking.
     func checkAccess() async {
-        if hasAuthorized {
+        // Once iOS has said access is off, asking again is left to the button, so the system prompt
+        // doesn't reappear every time the app comes forward. A fresh launch still asks once.
+        if hasAuthorized && access != .denied {
             await requestAccess()
         } else {
             sync()
@@ -57,6 +59,12 @@ final class AppModel: ObservableObject {
         defer { requesting = false }
         do {
             try await AuthorizationCenter.shared.requestAuthorization(for: .individual)
+            if access == .denied && hasAuthorized {
+                // Access was off until this moment, so anything saved before now holds dead app choices.
+                let restored = Date()
+                accessLostAt = restored
+                ScheduleStore.accessLostAt = restored
+            }
             access = .approved
             accessError = nil
             if !hasAuthorized {
@@ -140,7 +148,7 @@ final class AppModel: ObservableObject {
         let used = Set(schedules.map(\.slot))
         guard let slot = (0..<AppConfig.storeSlots).first(where: { !used.contains($0) }),
               Monitoring.hasRoom(for: draft) else {
-            throw SaveError(message: "There isn't room for this schedule. iOS allows 19 schedule slots: an every-day schedule uses one, any other uses one per chosen day.")
+            throw SaveError(message: "There isn't room for this schedule. iOS allows 18 schedule slots: an every-day schedule uses one, any other uses one per chosen day.")
         }
         var schedule = draft
         schedule.slot = slot

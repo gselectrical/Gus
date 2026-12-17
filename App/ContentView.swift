@@ -38,6 +38,12 @@ struct ContentView: View {
         }
     }
 
+    /// A new copy only gets a new life once the old one has fully lapsed.
+    private static var renewalAdvice: String {
+        guard let from = BuildExpiry.renewableFrom else { return "" }
+        return "Installing it again from the Mac only helps from \(Format.day(from)); before then nothing changes."
+    }
+
     private var onboarding: some View {
         VStack(spacing: 20) {
             Image(systemName: "lock.shield.fill").font(.system(size: 64)).foregroundStyle(.tint)
@@ -65,7 +71,7 @@ struct ContentView: View {
             List {
                 if BuildExpiry.isRetired(at: model.now) {
                     Section {
-                        Label("This copy of Hardlock has reached the end of its life, so it has stopped blocking. Install it again from the Mac to carry on.",
+                        Label("This copy of Hardlock is at the end of its life, so it has stopped blocking. \(Self.renewalAdvice)",
                               systemImage: "exclamationmark.triangle.fill")
                             .font(.subheadline.bold())
                             .foregroundStyle(.red)
@@ -80,7 +86,7 @@ struct ContentView: View {
                         Button("Turn it back on") {
                             Task { await model.requestAccess() }
                         }
-                        Text("If that does nothing, switch Hardlock back on in Settings under Screen Time.")
+                        Text("If that does nothing, switch Hardlock back on in Settings under Screen Time, then tap the button again to confirm.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
@@ -107,7 +113,7 @@ struct ContentView: View {
                     }
                 } footer: {
                     if let retire = BuildExpiry.retireDate, !BuildExpiry.isRetired(at: model.now) {
-                        Text("This copy of Hardlock stops blocking on \(Format.day(retire)). Install it again from the Mac after that to carry on.")
+                        Text("This copy of Hardlock stops blocking on \(Format.day(retire)), the first time the phone is used after that. Open Hardlock that day to be sure. \(Self.renewalAdvice)")
                     }
                 }
             }

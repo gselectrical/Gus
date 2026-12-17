@@ -5,14 +5,18 @@ import DeviceActivity
 enum Monitoring {
     private static let center = DeviceActivityCenter()
 
-    /// A twice-daily wake-up with no block attached. It lets the extension release an expired hard lock
-    /// and repair anything iOS missed, without the app being opened. Uses one of iOS's 20 slots.
-    private static let heartbeat = DeviceActivityName("heartbeat")
-    private static let heartbeatSchedule = DeviceActivitySchedule(
-        intervalStart: DateComponents(hour: 4, minute: 0),
-        intervalEnd: DateComponents(hour: 16, minute: 0),
-        repeats: true
-    )
+    /// Two activities with no block attached, one for each half of the day. iOS only wakes the extension
+    /// when the phone is used, so between them any use of the phone gives it a chance to release an
+    /// expired hard lock, let go before this copy expires, and repair anything iOS missed, without the
+    /// app being opened. They use two of iOS's 20 slots.
+    private static let heartbeats: [(name: DeviceActivityName, schedule: DeviceActivitySchedule)] = [
+        (DeviceActivityName("heartbeat-am"),
+         DeviceActivitySchedule(intervalStart: DateComponents(hour: 0, minute: 0),
+                                intervalEnd: DateComponents(hour: 12, minute: 0), repeats: true)),
+        (DeviceActivityName("heartbeat-pm"),
+         DeviceActivitySchedule(intervalStart: DateComponents(hour: 12, minute: 0),
+                                intervalEnd: DateComponents(hour: 23, minute: 59), repeats: true)),
+    ]
 
     /// Every-day schedules use one activity; otherwise one per weekday.
     private static func slots(for s: BlockSchedule) -> [Int] {
@@ -33,10 +37,10 @@ enum Monitoring {
         return DeviceActivitySchedule(intervalStart: begin, intervalEnd: end, repeats: true)
     }
 
-    /// Whether iOS has room left to register this schedule, counting the heartbeat.
+    /// Whether iOS has room left to register this schedule, counting any heartbeat not yet registered.
     static func hasRoom(for s: BlockSchedule) -> Bool {
         let registered = Set(center.activities.map(\.rawValue))
-        let heartbeatCost = registered.contains(heartbeat.rawValue) ? 0 : 1
+        let heartbeatCost = heartbeats.filter { !registered.contains($0.name.rawValue) }.count
         return registered.count + heartbeatCost + slots(for: s).count <= AppConfig.maximumActivities
     }
 
@@ -55,7 +59,7 @@ enum Monitoring {
         center.stopMonitoring(slots(for: s).map { name(s, $0) })
     }
 
-    /// Re-registers anything iOS has dropped and keeps the heartbeat in step with whether schedules exist.
+    /// Re-registers anything iOS has dropped and keeps the heartbeats in step with whether schedules exist.
     static func ensure(_ schedules: [BlockSchedule]) {
         let registered = Set(center.activities.map(\.rawValue))
         for s in schedules {
@@ -63,10 +67,13 @@ enum Monitoring {
                 try? center.startMonitoring(name(s, slot), during: interval(s, slot))
             }
         }
-        if schedules.isEmpty {
-            if registered.contains(heartbeat.rawValue) { center.stopMonitoring([heartbeat]) }
-        } else if !registered.contains(heartbeat.rawValue) {
-            try? center.startMonitoring(heartbeat, during: heartbeatSchedule)
+        for beat in heartbeats {
+            let isRegistered = registered.contains(beat.name.rawValue)
+            if schedules.isEmpty {
+                if isRegistered { center.stopMonitoring([beat.name]) }
+            } else if !isRegistered {
+                try? center.startMonitoring(beat.name, during: beat.schedule)
+            }
         }
     }
 }
