@@ -28,6 +28,10 @@ jobs:
         run: xcodebuild -version
       - name: Check the Mac install script
         run: bash -n scripts/install-on-iphone.sh
+      - name: Check the schedule arithmetic
+        run: |
+          swiftc -o "$RUNNER_TEMP/mathtest" Shared/ScheduleMath.swift Tests/main.swift
+          "$RUNNER_TEMP/mathtest"
       - name: Install XcodeGen
         run: command -v xcodegen || brew install xcodegen
       - name: Generate project

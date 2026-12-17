@@ -2,7 +2,7 @@ name: Hardlock
 options:
   bundleIdPrefix: com.gselectrical
   deploymentTarget:
-    iOS: "16.0"
+    iOS: "17.0"
 # Signing.xcconfig pulls in Local.xcconfig (not committed), which holds your Apple Team ID.
 configFiles:
   Debug: Signing.xcconfig

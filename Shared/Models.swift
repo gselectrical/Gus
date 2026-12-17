@@ -5,13 +5,19 @@ enum AppConfig {
     /// Must match the App Group in both entitlements (see project.yml).
     static let appGroup = "group.com.gselectrical.hardlock"
     static let minimumBlockMinutes = 15
-    /// Apple's documented ceiling for individually shielded apps, and for websites.
+    /// Apple: "Your app can shield up to 50 application tokens at once". That is across every schedule together.
     static let maximumTokens = 50
+    /// iOS monitors at most 20 activities per app. One of them is Hardlock's own heartbeat.
+    static let maximumActivities = 20
+    /// Each schedule keeps its shield in one of a fixed pool of settings stores, so none is ever left behind.
+    static let storeSlots = 19
 }
 
 struct BlockSchedule: Codable, Identifiable, Equatable {
     var id = UUID()
     var createdAt = Date()
+    /// Which pooled settings store holds this schedule's shield. Assigned when the schedule is saved.
+    var slot = 0
     var name: String
     var selection = FamilyActivitySelection()
     /// Calendar weekdays the block STARTS on: 1 = Sunday ... 7 = Saturday.
@@ -23,21 +29,13 @@ struct BlockSchedule: Codable, Identifiable, Equatable {
     var lockedUntil: Date?
 
     var isOvernight: Bool { endMinutes <= startMinutes }
-    var durationMinutes: Int { (endMinutes - startMinutes + 1440) % 1440 }
+    var durationMinutes: Int { ScheduleMath.durationMinutes(start: startMinutes, end: endMinutes) }
     var itemCount: Int {
         selection.applicationTokens.count + selection.categoryTokens.count + selection.webDomainTokens.count
     }
 
     func isActive(at date: Date, calendar: Calendar = .current) -> Bool {
-        let c = calendar.dateComponents([.weekday, .hour, .minute], from: date)
-        guard let wd = c.weekday, let h = c.hour, let m = c.minute else { return false }
-        let now = h * 60 + m
-        if !isOvernight {
-            return weekdays.contains(wd) && now >= startMinutes && now < endMinutes
-        }
-        let yesterday = wd == 1 ? 7 : wd - 1
-        return (weekdays.contains(wd) && now >= startMinutes)
-            || (weekdays.contains(yesterday) && now < endMinutes)
+        ScheduleMath.isActive(weekdays: weekdays, start: startMinutes, end: endMinutes, at: date, calendar: calendar)
     }
 
     func isLocked(at date: Date) -> Bool {
@@ -75,7 +73,7 @@ enum ScheduleStore {
         set { defaults?.set(newValue, forKey: authorizedKey) }
     }
 
-    /// Last time Screen Time access was seen switched off. App choices made before then are void.
+    /// Last time iOS itself reported Screen Time access as off. App choices made before then are void.
     static var accessLostAt: Date? {
         get { defaults?.object(forKey: accessLostKey) as? Date }
         set { defaults?.set(newValue, forKey: accessLostKey) }

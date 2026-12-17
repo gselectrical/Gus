@@ -33,6 +33,13 @@ enum Monitoring {
         return DeviceActivitySchedule(intervalStart: begin, intervalEnd: end, repeats: true)
     }
 
+    /// Whether iOS has room left to register this schedule, counting the heartbeat.
+    static func hasRoom(for s: BlockSchedule) -> Bool {
+        let registered = Set(center.activities.map(\.rawValue))
+        let heartbeatCost = registered.contains(heartbeat.rawValue) ? 0 : 1
+        return registered.count + heartbeatCost + slots(for: s).count <= AppConfig.maximumActivities
+    }
+
     static func start(_ s: BlockSchedule) throws {
         do {
             for slot in slots(for: s) {

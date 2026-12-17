@@ -10,22 +10,22 @@ An iPhone app that blocks the apps you choose on a schedule, with no unblock but
 
 ## What you need
 
-- **A Mac with Xcode** (free from the Mac App Store). iPhone apps can only be built on a Mac; a Linux or Windows server can't do it.
+- **A Mac with Xcode.** iPhone apps can only be built on a Mac; a Linux or Windows server can't do it. The current Xcode in the Mac App Store (Xcode 27) needs macOS Tahoe 26.6 or later. On an older Mac, download an earlier Xcode (15 or later) from developer.apple.com that still supports your phone's iOS version.
 - **A paid Apple Developer Program membership** (99 USD a year, about £79 in the UK). Apple does not offer the Screen Time capability this app depends on ("Family Controls") to free accounts. On a free account the build stops with *"Personal development teams do not support the Family Controls (Development) capability"*.
-- **An iPhone on iOS 16 or later** and its cable. The phone needs a passcode, to be signed in to iCloud, and to be online the first time you allow Screen Time access.
+- **An iPhone on iOS 17 or later** and its cable. The phone needs a passcode, to be signed in to iCloud, and to be online when you allow Screen Time access.
 
 ## Install on your iPhone
 
-1. Install Xcode, open it once, and add your Apple Account under Xcode → Settings → Accounts.
-2. Plug the iPhone into the Mac, unlock it and tap **Trust**.
-3. On the iPhone turn on Settings → Privacy & Security → **Developer Mode** and restart when asked. (If the switch isn't there yet, it appears after the first install attempt.)
+1. Install Xcode and open it once. When it offers to install platforms, keep **iOS** ticked and let it finish. Then add your Apple Account under Xcode → Settings → Accounts.
+2. Plug the iPhone into the Mac, unlock it and tap **Trust**. In Xcode open Window → Devices and Simulators (in Xcode 27: Xcode → Open Developer Tool → Device Hub), select the phone, and click **Pair** if it is shown.
+3. On the iPhone turn on Settings → Privacy & Security → **Developer Mode**, restart when asked, then confirm with your passcode. The switch only appears once the phone has been paired in step 2.
 4. In Terminal, in this folder, run the script with your Team ID (10 letters and numbers, shown at developer.apple.com/account under Membership details):
 
    ```
    ./scripts/install-on-iphone.sh ABCDE12345
    ```
 
-   It installs XcodeGen if needed, generates the Xcode project, builds and signs the app, and installs it on the phone. Later runs don't need the Team ID.
+   It generates the Xcode project, builds and signs the app, installs it on the phone, and prints the date this copy runs until. It needs [Homebrew](https://brew.sh) to fetch XcodeGen the first time. Later runs don't need the Team ID.
 5. Open Hardlock on the phone, tap **Allow Screen Time access**, then **+** to add a schedule.
 
 The script's signing and install steps have not yet been run against a real phone, because that needs your Apple account. If it stops, the same thing can be done by hand: run `xcodegen`, open `Hardlock.xcodeproj`, pick your team under Signing & Capabilities for **both** targets (Hardlock and HardlockMonitor), choose your iPhone at the top, and press Run.
@@ -34,30 +34,33 @@ The script's signing and install steps have not yet been run against a real phon
 
 ## Read this before you rely on it
 
-**Apple leaves one way out.** Any app using Screen Time this way can be switched off in Settings (Screen Time → Apps With Screen Time Access, and also under Settings → Apps → Hardlock). That removes every block. To close it, set a Screen Time passcode (Lock Screen Time Settings) and have someone you trust choose it and keep it from you:
+**There are two ways out that the app cannot close.**
 
-- From iOS 26.4 the Screen Time list asks for that passcode before access can be switched off. Earlier versions do not.
-- The second switch under Settings → Apps was reported to skip the passcode up to iOS 26.6. It is reported fixed in iOS 27, but Apple has not confirmed that. Check both switches on your phone.
-- One tester reports the passcode only protects these switches when Content & Privacy Restrictions is also on.
-- A forgotten Screen Time passcode can be reset with the Apple Account if recovery was set up, so whoever sets it should not use your account for recovery.
+1. *Switching off its Screen Time access.* Any app using Screen Time this way can be switched off in Settings (Screen Time → Apps With Screen Time Access, and also under Settings → Apps → Hardlock). That removes every block. To close it, set a Screen Time passcode (Lock Screen Time Settings) and have someone you trust choose it and keep it from you:
+   - From iOS 26.4 the Screen Time list asks for that passcode before access can be switched off. Earlier versions do not.
+   - The second switch under Settings → Apps was reported to skip the passcode up to iOS 26.6. It is reported fixed in iOS 27, but Apple has not confirmed that. Check both switches on your phone.
+   - One tester reports the passcode only protects these switches when Content & Privacy Restrictions is also on.
+   - A forgotten Screen Time passcode can be reset with the Apple Account if recovery was set up, so whoever sets it should not use your account for recovery.
+2. *Switching off Developer Mode.* A copy installed from Xcode only runs while Developer Mode is on. With it off, Hardlock can't start new blocks, and a block that is already running stays on (with app deletion still barred) until Developer Mode is turned back on and Hardlock is opened. Check on your phone whether your Screen Time passcode protects that switch. The only real fix is a TestFlight or App Store copy, which needs Apple's approval (see the end of this section).
+
+**If Screen Time access is ever switched off and on again, the old schedules stop working.** iOS cancels the app choices they were made with. Hardlock marks them when iOS tells it, but if the switch was flipped while Hardlock was closed it may not be told. After any such change, delete the schedules, add them again and run a short test block.
 
 **Hard lock is phone-wide.** Until the lock date you cannot delete *any* app on the phone. After the date the restriction lifts by itself within about half a day, or straight away when you open Hardlock.
 
-**Reinstall once a year.** A build installed this way stops opening after about a year, and needs the paid membership to still be active to reinstall. What happens to a block that is running at that moment is not documented, so reinstall before the year is up and don't hard-lock past it.
+**This copy lasts about a year.** A copy installed from Xcode stops running roughly a year after the first install, and neither the app nor iOS could then lift a block. So Hardlock stops blocking and releases everything one day before that date, shows the date at the bottom of its schedule list, and won't hard-lock past it. Running the install script again before the date does not extend it; run it after the date to get a new one. The paid membership has to be active to do that.
 
 **It can get stuck.** Other developers have reported iOS occasionally leaving these restrictions in place after an app is removed, with resetting the phone as the fix. Hardlock has no escape hatch by design, so a bug here or in iOS could leave apps blocked. That is the reason to start small.
 
-**Not yet checked on a real phone.** The code compiles and archives on Xcode 16, 26 and 27, but nobody has run it on a device. In particular: whether iOS honours the automatic date and time setting for this kind of app, and how every-day overnight schedules behave, need a real test.
+**Not yet checked on a real phone.** The code compiles and archives on Xcode 16, 26 and 27 and its schedule arithmetic is tested, but nobody has run it on a device. In particular these need a real test: whether iOS honours the automatic date and time setting for this kind of app, how every-day overnight schedules behave, and whether long-standing schedules keep blocking (newer iOS versions can expire the app choices a schedule holds).
 
 **This build is for your own phone.** Putting it on TestFlight or the App Store needs a separate approval from Apple for the Screen Time capability.
 
 ## Limits
 
 - A block must last at least 15 minutes.
-- iOS allows 19 schedule slots. An every-day schedule uses 1; otherwise 1 per chosen day.
-- At most 50 individually chosen apps and 50 websites per schedule. Whole categories don't count towards that.
+- iOS allows 19 schedule slots. An every-day schedule uses 1; any other uses 1 per chosen day.
+- At most 50 individually chosen apps and 50 websites across all schedules together. Whole categories don't count towards that.
 - Schedules can't be edited, only created and deleted (when not blocking or locked).
-- If Screen Time access is switched off and on again, existing schedules stop working and must be deleted and re-added. The app marks them.
 
 ## For developers
 
@@ -65,9 +68,10 @@ The script's signing and install steps have not yet been run against a real phon
 | --- | --- |
 | `project.yml` | XcodeGen spec. The `.xcodeproj`, Info.plists and entitlements are generated from it and not committed. |
 | `App/` | SwiftUI app: onboarding, schedule list, new-schedule form, registration with DeviceActivity. |
-| `Monitor/` | DeviceActivityMonitor extension that iOS wakes at each start and end. |
-| `Shared/` | Schedule model, App Group storage, and `Shielding.reconcile`, which works out from the saved schedules and the clock what should be blocked and applies it. Both targets call it, so a late or repeated callback can't lift a block. |
+| `Monitor/` | DeviceActivityMonitor extension that iOS wakes at each start and end, and twice a day by a heartbeat. |
+| `Shared/` | Schedule model, App Group storage, build-expiry check, and `Shielding.reconcile`, which works out from the saved schedules and the clock what should be blocked and applies it. Both targets call it, so a late or repeated callback can't lift a block or leave one stuck. |
+| `Tests/main.swift` | Stand-alone checks of the schedule arithmetic, run in CI. |
 | `Signing.xcconfig` | Includes `Local.xcconfig` (not committed), which holds `DEVELOPMENT_TEAM`. |
-| `.github/workflows/build.yml` | Builds and archives unsigned on GitHub's hosted Macs. |
+| `.github/workflows/build.yml` | Tests, builds and archives unsigned on GitHub's hosted Macs. |
 
 If the bundle ID is taken, replace `com.gselectrical.hardlock` everywhere in `project.yml` and `Shared/Models.swift`.

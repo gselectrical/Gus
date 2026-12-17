@@ -12,6 +12,10 @@ enum Format {
         date(hour: minutes / 60, minute: minutes % 60).formatted(date: .omitted, time: .shortened)
     }
 
+    static func day(_ date: Date) -> String {
+        date.formatted(date: .abbreviated, time: .shortened)
+    }
+
     static func days(_ weekdays: Set<Int>) -> String {
         if weekdays.count == 7 { return "Every day" }
         if weekdays == [2, 3, 4, 5, 6] { return "Weekdays" }
@@ -59,6 +63,14 @@ struct ContentView: View {
     private var scheduleList: some View {
         NavigationStack {
             List {
+                if BuildExpiry.isRetired(at: model.now) {
+                    Section {
+                        Label("This copy of Hardlock has reached the end of its life, so it has stopped blocking. Install it again from the Mac to carry on.",
+                              systemImage: "exclamationmark.triangle.fill")
+                            .font(.subheadline.bold())
+                            .foregroundStyle(.red)
+                    }
+                }
                 if model.access == .denied {
                     Section {
                         Label("Screen Time access is switched off, so nothing is being blocked.",
@@ -72,10 +84,13 @@ struct ContentView: View {
                             .font(.caption)
                             .foregroundStyle(.secondary)
                     }
-                }
-                if let error = model.accessError {
+                } else if let error = model.accessError {
                     Section {
-                        Text(error).font(.caption).foregroundStyle(.secondary)
+                        Text("Couldn't check Screen Time access. \(error)")
+                            .font(.subheadline)
+                        Button("Try again") {
+                            Task { await model.requestAccess() }
+                        }
                     }
                 }
                 Section {
@@ -89,6 +104,10 @@ struct ContentView: View {
                                     Button("Delete", role: .destructive) { pendingDelete = schedule }
                                 }
                             }
+                    }
+                } footer: {
+                    if let retire = BuildExpiry.retireDate, !BuildExpiry.isRetired(at: model.now) {
+                        Text("This copy of Hardlock stops blocking on \(Format.day(retire)). Install it again from the Mac after that to carry on.")
                     }
                 }
             }
@@ -134,7 +153,7 @@ struct ScheduleRow: View {
                     .font(.caption)
                     .foregroundStyle(.red)
             } else if let until = schedule.lockedUntil, schedule.isLocked(at: now) {
-                Label("Can't be deleted until \(until.formatted(date: .abbreviated, time: .shortened))", systemImage: "lock.fill")
+                Label("Can't be deleted until \(Format.day(until))", systemImage: "lock.fill")
                     .font(.caption)
                     .foregroundStyle(.orange)
             }
@@ -145,6 +164,8 @@ struct ScheduleRow: View {
     @ViewBuilder private var status: some View {
         if isVoid {
             Text("Not working").font(.caption.bold()).foregroundStyle(.red)
+        } else if BuildExpiry.isRetired(at: now) {
+            Text("Stopped").font(.caption.bold()).foregroundStyle(.red)
         } else if schedule.isActive(at: now) {
             Label("Blocking until \(Format.time(schedule.endMinutes))", systemImage: "lock.fill")
                 .font(.caption.bold())
